@@ -43,6 +43,14 @@ VAL_BATCH_SIZE = 16
 RANK = 16
 GRAD_ACCUMULATED_STEPS = 2
 
+# Keep objective weights explicit so each regularizer can be tuned independently.
+LOSS_WEIGHTS = {
+    "spectral": 1e-2,
+    "balance": 1e-3,
+    "router_z": 1e-2,
+    "phase_router": 1e-1,
+}
+
 _STOP_REQUESTED = False
 
 """
@@ -689,8 +697,9 @@ def apply_phase_lora(policy: nn.Module, cfg: PhaseLoRAConfig) -> int:
                     target_e=route_label_e,
                     e_logit=route_e_logit,
                 )
-                loss = loss + router_loss
-                loss_dict["router_loss"] = float(router_loss.detach().item())
+                # Return each differentiable objective term to the training loop;
+                # combine the terms there exactly once using LOSS_WEIGHTS.
+                loss_dict["router_loss"] = router_loss
                 loss_dict["route_p_mean"] = float(route_pe[:, 0].detach().mean().item())
                 loss_dict["route_e_mean"] = float(route_pe[:, 1].detach().mean().item())
             return loss, loss_dict
@@ -1406,6 +1415,7 @@ def train_smolvla(
         raise RuntimeError("Empty training loader")
     if DEVICE.type == "cuda":
         torch.cuda.reset_peak_memory_stats(DEVICE)
+    optimizer.zero_grad(set_to_none=True)
 
     while opt_step < MAX_STEPS and not _STOP_REQUESTED:
         for raw_batch in train_dataloader:
@@ -1447,12 +1457,9 @@ def train_smolvla(
             batch["route_label_e"] = route_label_e.to(DEVICE)
 
             # Forward and backward
-            optimizer.zero_grad()
-
             flow_matching_loss, loss_dict = policy.forward(batch)
             is_accum_boundary = (micro_step + 1) % GRAD_ACCUMULATED_STEPS == 0
 
-            # WE NEED TO PENALIZE THESE SOMEHOW
             spec_losses = [m.compute_spec_loss() for m in msp_modules]
             bal_losses = [
                 loss_t
@@ -1480,47 +1487,61 @@ def train_smolvla(
                 if z_losses
                 else torch.tensor(0.0, device=DEVICE)
             )
-            router_loss = loss_dict.get("router_loss", 0.0)
+            router_loss = loss_dict.get("router_loss")
+            if router_loss is None:
+                router_loss = flow_matching_loss.new_zeros(())
 
-            # TODO: BETTER WAY TO DO THIS PLS :(
-            total_loss = (
-                flow_matching_loss
-                + 1e-2 * spec_loss
-                + 1e-3 * bal_loss
-                + 1e-2 * z_loss
-                + 1e-1 * router_loss
+            # Build the objective from named terms, with the task loss as the
+            # reference scale. Keeping router_loss as a tensor preserves its
+            # gradient; the wrapped policy forward returns the unmodified task loss.
+            weighted_auxiliary_losses = (
+                LOSS_WEIGHTS["spectral"] * spec_loss,
+                LOSS_WEIGHTS["balance"] * bal_loss,
+                LOSS_WEIGHTS["router_z"] * z_loss,
+                LOSS_WEIGHTS["phase_router"] * router_loss,
             )
-            # total_loss = flow_matching_loss + 1e-1 * (lora_sp_loss)
+            total_loss = flow_matching_loss + sum(
+                weighted_auxiliary_losses, start=flow_matching_loss.new_zeros(())
+            )
 
-            graph_anchor = sum((p.sum() * 0.0) for p in trainable_params)
+            # Keep every trainable parameter attached for distributed wrappers
+            # that require a gradient tensor even when a branch is unused.
+            graph_anchor = sum(
+                (parameter.sum() * 0.0 for parameter in trainable_params),
+                start=flow_matching_loss.new_zeros(()),
+            )
             total_loss = total_loss + graph_anchor
             scaled_loss = total_loss / GRAD_ACCUMULATED_STEPS
 
             scaled_loss.backward()
+            micro_step += 1
 
-            grad_norm = torch.nn.utils.clip_grad_norm_(
-                trainable_params, max_norm=1.0, error_if_nonfinite=True
-            )
-            training_stats.grad_norms.append(grad_norm.item())
-            training_stats.learning_rates.append(optimizer.param_groups[0]["lr"])
-            if DEVICE.type == "cuda":
-                training_stats.peak_vram_gb = max(
-                    training_stats.peak_vram_gb,
-                    torch.cuda.max_memory_allocated(DEVICE) / 1024**3,
+            if is_accum_boundary:
+                grad_norm = torch.nn.utils.clip_grad_norm_(
+                    trainable_params, max_norm=1.0, error_if_nonfinite=True
                 )
+                training_stats.grad_norms.append(grad_norm.item())
+                training_stats.learning_rates.append(optimizer.param_groups[0]["lr"])
+                if DEVICE.type == "cuda":
+                    training_stats.peak_vram_gb = max(
+                        training_stats.peak_vram_gb,
+                        torch.cuda.max_memory_allocated(DEVICE) / 1024**3,
+                    )
 
-            optimizer.step()
-            opt_step += 1
+                optimizer.step()
+                optimizer.zero_grad(set_to_none=True)
+                opt_step += 1
 
             # TODO: Training statistics
 
-            flow_matching_loss = loss_dict["flow_matching_loss"]
             scaled_val = scaled_loss.detach().float().item()
 
-            loss_value = flow_matching_loss.detach().float().item()
+            loss_value = loss_dict["flow_matching_loss"]
             spec_val = spec_loss.detach().float().item()
             bal_val = bal_loss.detach().float().item()
             z_val = z_loss.detach().float().item()
+            router_val = router_loss.detach().float().item()
+            total_val = total_loss.detach().float().item()
             training_stats.scaled_losses.append(scaled_val)
 
             running_loss += loss_value
@@ -1529,26 +1550,27 @@ def train_smolvla(
             accum_bal_loss += bal_val / GRAD_ACCUMULATED_STEPS
             accum_z_loss += z_val / GRAD_ACCUMULATED_STEPS
 
-            training_stats.flow_matching_losses.append(flow_matching_loss)
-            training_stats.router_losses.append(router_loss)
-            training_stats.total_losses.append(flow_matching_loss.item())
+            training_stats.flow_matching_losses.append(loss_value)
+            training_stats.router_losses.append(router_val)
+            training_stats.total_losses.append(total_val)
 
             training_stats.route_p_means.append(loss_dict.get("route_p_mean", 0.0))
             training_stats.route_e_means.append(loss_dict.get("route_e_mean", 0.0))
-            training_stats.flow_matching_losses.append(loss_value)
-            training_stats.grad_norms.append(grad_norm)
             # training_stats.learning_rates.append(current_lr)
-            training_stats.task_losses.append(accum_task_loss)
-            training_stats.spec_losses.append(accum_spec_loss)
-            training_stats.bal_losses.append(accum_bal_loss)
-            training_stats.z_losses.append(accum_z_loss)
-            if opt_step % LOG_EVERY_STEPS == 0:
+            if is_accum_boundary:
+                training_stats.task_losses.append(accum_task_loss)
+                training_stats.spec_losses.append(accum_spec_loss)
+                training_stats.bal_losses.append(accum_bal_loss)
+                training_stats.z_losses.append(accum_z_loss)
+            if is_accum_boundary and opt_step % LOG_EVERY_STEPS == 0:
                 print(
-                    f"Step {opt_step}/{MAX_STEPS}: FM={flow_matching_loss:.4f}, router={router_loss:.4f}",
+                    f"Step {opt_step}/{MAX_STEPS}: FM={loss_value:.4f}, router={router_val:.4f}, total={total_val:.4f}",
                     flush=True,
                 )
             # Periodic validation
-            if opt_step % VAL_EVERY_STEPS == 0 or opt_step == MAX_STEPS:
+            if is_accum_boundary and (
+                opt_step % VAL_EVERY_STEPS == 0 or opt_step == MAX_STEPS
+            ):
                 val_loss = validate_smolvla(
                     policy,
                     val_episodes,
@@ -1565,13 +1587,14 @@ def train_smolvla(
                     best_val_loss = val_loss
                     save_phase_lora_checkpoint(policy, phase_lora_cfg, BEST_CKPT_PATH)
 
-            accum_task_loss = 0.0
-            accum_spec_loss = 0.0
-            accum_bal_loss = 0.0
-            accum_z_loss = 0.0
+            if is_accum_boundary:
+                accum_task_loss = 0.0
+                accum_spec_loss = 0.0
+                accum_bal_loss = 0.0
+                accum_z_loss = 0.0
 
             # SIGTERM/SIGWARN before SIGKILL (interactive sessions)
-            if _STOP_REQUESTED:
+            if is_accum_boundary and _STOP_REQUESTED:
                 save_phase_lora_checkpoint(policy, phase_lora_cfg, BEST_CKPT_PATH)
                 training_stats.total_steps = opt_step
                 dump_stats(train_stats=training_stats, test_stats=None)
@@ -1579,13 +1602,13 @@ def train_smolvla(
                 return training_stats
 
             # TODO: Periodic checkpoint saving
-            if opt_step % SAVE_EVERY_STEPS == 0:
+            if is_accum_boundary and opt_step % SAVE_EVERY_STEPS == 0:
                 save_phase_lora_checkpoint(
                     policy,
                     phase_lora_cfg,
                     OUTPUT_DIR / f"step_{opt_step}.pt",
                 )
-            if opt_step >= MAX_STEPS:
+            if is_accum_boundary and opt_step >= MAX_STEPS:
                 break
 
     # Save final checkpoint
