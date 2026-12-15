@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -13,6 +14,8 @@ DOCS = ROOT / "docs"
 
 
 def main():
+    if shutil.which("ffmpeg") is None:
+        sys.exit("ffmpeg is required to generate browser-compatible WebM clips; install ffmpeg and rerun this script")
     source = json.loads(SOURCE.read_text())
     overall = source["overall"]
     data = {
