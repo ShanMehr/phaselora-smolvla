@@ -6,6 +6,7 @@ on:
     paths:
       - "docs/**"
       - "video_outputs/eval_info_lora16_spatial.json"
+      - "video_outputs/videos/**"
       - "scripts/build_site_assets.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:

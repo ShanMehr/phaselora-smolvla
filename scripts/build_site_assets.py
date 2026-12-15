@@ -1,6 +1,8 @@
 """Generate the static GitHub Pages metrics data and SVG chart from eval JSON."""
 
 import json
+import re
+import shutil
 from pathlib import Path
 
 
@@ -39,9 +41,40 @@ def main():
     (DOCS / "assets").mkdir(parents=True, exist_ok=True)
     (DOCS / "videos").mkdir(parents=True, exist_ok=True)
     (DOCS / "data/results.json").write_text(json.dumps(data, indent=2) + "\n")
-    videos = DOCS / "data/videos.json"
-    if not videos.exists():
-        videos.write_text("[]\n")
+
+    # Keep Pages' static site self-contained by copying the submitted clips into docs.
+    videos = []
+    source_videos = ROOT / "video_outputs/videos"
+    site_videos = DOCS / "videos"
+    for source_video in sorted(source_videos.glob("libero_spatial_*/eval_episode_*.mp4")):
+        match = re.fullmatch(r"libero_spatial_(\d+)/eval_episode_(\d+)\.mp4", source_video.relative_to(source_videos).as_posix())
+        if match is None:
+            continue
+        task_id, episode = map(int, match.groups())
+        task_data = next((task for task in source["per_task"] if task["task_id"] == task_id), None)
+        episode_data = next(
+            (
+                item
+                for item in (task_data or {}).get("metrics", {}).get("per_episode", [])
+                if item["episode_ix"] == episode
+            ),
+            {},
+        )
+        relative_video = source_video.relative_to(source_videos)
+        destination = site_videos / relative_video
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source_video, destination)
+        videos.append(
+            {
+                "src": f"./videos/{relative_video.as_posix()}",
+                "title": f"Task {task_id} · Episode {episode}",
+                "task_id": task_id,
+                "episode": episode,
+                "seed": episode_data.get("seed"),
+                "success": episode_data.get("success"),
+            }
+        )
+    (DOCS / "data/videos.json").write_text(json.dumps(videos, indent=2) + "\n")
 
     width, height = 1040, 380
     left, right, top, bottom = 64, 18, 25, 48

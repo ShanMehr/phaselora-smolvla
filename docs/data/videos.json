@@ -1,1 +1,162 @@
-[]
+[
+  {
+    "src": "./videos/libero_spatial_0/eval_episode_0.mp4",
+    "title": "Task 0 \u00b7 Episode 0",
+    "task_id": 0,
+    "episode": 0,
+    "seed": 42,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_0/eval_episode_1.mp4",
+    "title": "Task 0 \u00b7 Episode 1",
+    "task_id": 0,
+    "episode": 1,
+    "seed": 43,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_1/eval_episode_0.mp4",
+    "title": "Task 1 \u00b7 Episode 0",
+    "task_id": 1,
+    "episode": 0,
+    "seed": 42,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_1/eval_episode_1.mp4",
+    "title": "Task 1 \u00b7 Episode 1",
+    "task_id": 1,
+    "episode": 1,
+    "seed": 43,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_2/eval_episode_0.mp4",
+    "title": "Task 2 \u00b7 Episode 0",
+    "task_id": 2,
+    "episode": 0,
+    "seed": 42,
+    "success": false
+  },
+  {
+    "src": "./videos/libero_spatial_2/eval_episode_1.mp4",
+    "title": "Task 2 \u00b7 Episode 1",
+    "task_id": 2,
+    "episode": 1,
+    "seed": 43,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_3/eval_episode_0.mp4",
+    "title": "Task 3 \u00b7 Episode 0",
+    "task_id": 3,
+    "episode": 0,
+    "seed": 42,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_3/eval_episode_1.mp4",
+    "title": "Task 3 \u00b7 Episode 1",
+    "task_id": 3,
+    "episode": 1,
+    "seed": 43,
+    "success": false
+  },
+  {
+    "src": "./videos/libero_spatial_4/eval_episode_0.mp4",
+    "title": "Task 4 \u00b7 Episode 0",
+    "task_id": 4,
+    "episode": 0,
+    "seed": 42,
+    "success": false
+  },
+  {
+    "src": "./videos/libero_spatial_4/eval_episode_1.mp4",
+    "title": "Task 4 \u00b7 Episode 1",
+    "task_id": 4,
+    "episode": 1,
+    "seed": 43,
+    "success": false
+  },
+  {
+    "src": "./videos/libero_spatial_5/eval_episode_0.mp4",
+    "title": "Task 5 \u00b7 Episode 0",
+    "task_id": 5,
+    "episode": 0,
+    "seed": 42,
+    "success": false
+  },
+  {
+    "src": "./videos/libero_spatial_5/eval_episode_1.mp4",
+    "title": "Task 5 \u00b7 Episode 1",
+    "task_id": 5,
+    "episode": 1,
+    "seed": 43,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_6/eval_episode_0.mp4",
+    "title": "Task 6 \u00b7 Episode 0",
+    "task_id": 6,
+    "episode": 0,
+    "seed": 42,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_6/eval_episode_1.mp4",
+    "title": "Task 6 \u00b7 Episode 1",
+    "task_id": 6,
+    "episode": 1,
+    "seed": 43,
+    "success": false
+  },
+  {
+    "src": "./videos/libero_spatial_7/eval_episode_0.mp4",
+    "title": "Task 7 \u00b7 Episode 0",
+    "task_id": 7,
+    "episode": 0,
+    "seed": 42,
+    "success": false
+  },
+  {
+    "src": "./videos/libero_spatial_7/eval_episode_1.mp4",
+    "title": "Task 7 \u00b7 Episode 1",
+    "task_id": 7,
+    "episode": 1,
+    "seed": 43,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_8/eval_episode_0.mp4",
+    "title": "Task 8 \u00b7 Episode 0",
+    "task_id": 8,
+    "episode": 0,
+    "seed": 42,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_8/eval_episode_1.mp4",
+    "title": "Task 8 \u00b7 Episode 1",
+    "task_id": 8,
+    "episode": 1,
+    "seed": 43,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_9/eval_episode_0.mp4",
+    "title": "Task 9 \u00b7 Episode 0",
+    "task_id": 9,
+    "episode": 0,
+    "seed": 42,
+    "success": true
+  },
+  {
+    "src": "./videos/libero_spatial_9/eval_episode_1.mp4",
+    "title": "Task 9 \u00b7 Episode 1",
+    "task_id": 9,
+    "episode": 1,
+    "seed": 43,
+    "success": false
+  }
+]

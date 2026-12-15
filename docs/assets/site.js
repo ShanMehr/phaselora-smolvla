@@ -25,30 +25,58 @@ async function loadVideos() {
     const response = await fetch("./data/videos.json");
     if (!response.ok) return;
     const videos = await response.json();
-    if (!Array.isArray(videos) || videos.length === 0) return;
     const screen = document.querySelector(".reel-screen");
-    if (!screen) return;
-    screen.classList.add("has-videos");
-    screen.replaceChildren();
-    const grid = document.createElement("div");
-    grid.className = "video-grid";
-    for (const clip of videos) {
-      const card = document.createElement("article");
-      card.className = "video-card";
-      const video = document.createElement("video");
-      video.controls = true;
-      video.preload = "metadata";
-      video.playsInline = true;
-      video.src = clip.src;
-      video.setAttribute("aria-label", clip.title || `LIBERO task ${clip.task_id} episode ${clip.episode}`);
-      const title = document.createElement("h3");
-      title.textContent = clip.title || `Task ${clip.task_id} · Episode ${clip.episode}`;
-      const detail = document.createElement("p");
-      detail.textContent = `${clip.success ? "Success" : "Unsuccessful"}${clip.seed === undefined ? "" : ` · Seed ${clip.seed}`}`;
-      card.append(video, title, detail);
-      grid.append(card);
+    const list = document.querySelector("#video-list");
+    const count = document.querySelector("#video-count");
+    const filter = document.querySelector("#video-filter");
+    if (!screen || !list || !count || !Array.isArray(videos)) return;
+    const playable = videos.filter((clip) => clip.src && Number.isInteger(clip.task_id) && Number.isInteger(clip.episode));
+    count.textContent = `${playable.length} clips · ${new Set(playable.map((clip) => clip.task_id)).size} tasks`;
+    if (!playable.length) {
+      count.textContent = "No video files found in this build.";
+      return;
     }
-    screen.append(grid);
+
+    screen.classList.add("has-videos");
+    const player = document.createElement("video");
+    player.className = "active-video";
+    player.controls = true;
+    player.preload = "metadata";
+    player.playsInline = true;
+    player.setAttribute("aria-label", "Selected LIBERO Spatial rollout");
+    const caption = document.createElement("figcaption");
+    caption.className = "active-caption";
+    screen.replaceChildren(player, caption);
+
+    const renderList = () => {
+      const mode = filter.value;
+      const shown = playable.filter((clip) => mode === "all" || (mode === "success" ? clip.success : !clip.success));
+      list.replaceChildren(...shown.map((clip, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "video-choice";
+        button.setAttribute("aria-pressed", "false");
+        const title = document.createElement("span");
+        title.textContent = `Task ${clip.task_id} · Episode ${clip.episode}`;
+        const badge = document.createElement("small");
+        badge.textContent = clip.success ? "SUCCESS" : "INCOMPLETE";
+        badge.className = clip.success ? "badge-success" : "badge-failure";
+        button.append(title, badge);
+        button.addEventListener("click", () => {
+          player.src = clip.src;
+          caption.textContent = `${title.textContent} · Seed ${clip.seed ?? "—"} · ${clip.success ? "Successful episode" : "Unsuccessful episode"}`;
+          list.querySelectorAll(".video-choice").forEach((item) => item.setAttribute("aria-pressed", "false"));
+          button.setAttribute("aria-pressed", "true");
+        });
+        if (index === 0) button.dataset.first = "true";
+        return button;
+      }));
+      const first = list.querySelector('[data-first="true"]');
+      if (first) first.click();
+      count.textContent = `${shown.length} shown · ${playable.length} clips total`;
+    };
+    filter.addEventListener("change", renderList);
+    renderList();
   } catch (_) {
     // Keep the explanatory media-empty state if the optional manifest is unavailable.
   }

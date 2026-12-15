@@ -116,9 +116,17 @@ python scripts/build_site_assets.py
 
 ### Videos and GitHub Pages
 
-The gallery is in [the project site](https://shanmehr.github.io/phaselora-smolvla/). A GitHub Actions workflow publishes `docs/` to GitHub Pages on pushes to `main` and on manual runs; set the repository's Pages build source to **GitHub Actions** in Settings if it is not already configured.
+The gallery is in [the project site](https://shanmehr.github.io/phaselora-smolvla/). A GitHub Actions workflow publishes `docs/` to GitHub Pages on pushes to `main` and on manual runs; set the repository's Pages build source to **GitHub Actions** in Settings if it is not already configured. The site offers a task and episode selector, plus success/failure filtering.
 
-At present, `video_outputs/videos.zip` is an empty 22-byte ZIP archive. The evaluation JSON lists paths under `eval_logs/`, but those MP4 files are not present in this checkout (and `eval_logs/` is git-ignored), so there are no clips to embed in the README or publish yet. To add the clips later, put the MP4 files in `docs/videos/` and add entries to `docs/data/videos.json` with `src`, `title`, `task_id`, `episode`, and `success` fields; the site will render them in the demo reel.
+The evaluation includes 20 rollout clips: two episodes from each of the ten LIBERO Spatial tasks. The source videos are in `video_outputs/videos/`; `python scripts/build_site_assets.py` copies them into the Pages artifact and regenerates the task chart, metric data, and video manifest from the evaluation JSON.
+
+Example successful rollout, Task 0 / Episode 0 (seed 42):
+
+<video src="docs/videos/libero_spatial_0/eval_episode_0.mp4" controls preload="metadata" width="720"></video>
+
+Example unsuccessful rollout, Task 2 / Episode 0 (seed 42):
+
+<video src="docs/videos/libero_spatial_2/eval_episode_0.mp4" controls preload="metadata" width="720"></video>
 
 ## Reference
 
