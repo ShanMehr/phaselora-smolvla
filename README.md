@@ -4,6 +4,11 @@
 
 **Project website:** [shanmehr.github.io/phaselora-smolvla](https://shanmehr.github.io/phaselora-smolvla/)
 
+**Papers:**
+
+- [PhaseLoRA: Control-Regime-Conditioned Low-Rank Adaptation for Continuous-Action Vision-Language-Action Policies](https://arxiv.org/abs/2608.15285)
+- [LoRA-SP: Adaptive Capacity Allocation for Vision Language Action Fine-tuning](https://arxiv.org/abs/2603.07404)
+
 This repository implements and evaluates PhaseLoRA for the SmolVLA vision-language-action policy on the LIBERO dataset and simulation tasks. The main implementation is in [`phaselora/train_phase_lora.py`](phaselora/train_phase_lora.py); evaluation is in [`phaselora/phase_lora_simul.py`](phaselora/phase_lora_simul.py).
 
 ## What PhaseLoRA is
@@ -118,10 +123,9 @@ python scripts/build_site_assets.py
 
 ### Videos and GitHub Pages
 
-The gallery is in [the project site](https://shanmehr.github.io/phaselora-smolvla/). A GitHub Actions workflow publishes `docs/` to GitHub Pages on pushes to `main` and on manual runs; set the repository's Pages build source to **GitHub Actions** in Settings if it is not already configured. The site offers a task and episode selector, plus success/failure filtering.
+The gallery is in [the project site](https://shanmehr.github.io/phaselora-smolvla/).
 
-The evaluation includes 20 rollout clips: two episodes from each of the ten LIBERO Spatial tasks. The source videos are in `video_outputs/videos/`; `python scripts/build_site_assets.py` copies them into the Pages artifact and regenerates the task chart, metric data, and video manifest from the evaluation JSON.
-
+The evaluation includes 20 rollout clips: two episodes from each of the ten LIBERO Spatial tasks. The source videos are in `video_outputs/videos/`; `python scripts/build_site_assets.py` copies them into the Pages artifact and regenerates the task chart.
 Example successful rollout, Task 0 / Episode 0 (seed 42):
 
 <video src="docs/videos/libero_spatial_0/eval_episode_0.mp4" controls preload="metadata" width="720"></video>
