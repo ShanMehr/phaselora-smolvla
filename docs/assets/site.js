@@ -46,6 +46,17 @@ async function loadVideos() {
     player.setAttribute("aria-label", "Selected LIBERO Spatial rollout");
     const caption = document.createElement("figcaption");
     caption.className = "active-caption";
+    let activeClip = null;
+    player.addEventListener("error", () => {
+      caption.replaceChildren(document.createTextNode("This clip could not be loaded. The file may not be published yet, or the server may be returning an error instead of an MP4. "));
+      if (activeClip) {
+        const direct = document.createElement("a");
+        direct.href = new URL(activeClip.src, document.baseURI).href;
+        direct.textContent = "Open or download the clip";
+        direct.className = "inline-link";
+        caption.append(direct);
+      }
+    });
     screen.replaceChildren(player, caption);
 
     const renderList = () => {
@@ -63,7 +74,12 @@ async function loadVideos() {
         badge.className = clip.success ? "badge-success" : "badge-failure";
         button.append(title, badge);
         button.addEventListener("click", () => {
-          player.src = clip.src;
+          activeClip = clip;
+          const source = document.createElement("source");
+          source.src = new URL(clip.src, document.baseURI).href;
+          source.type = "video/mp4";
+          player.replaceChildren(source);
+          player.load();
           caption.textContent = `${title.textContent} · Seed ${clip.seed ?? "—"} · ${clip.success ? "Successful episode" : "Unsuccessful episode"}`;
           list.querySelectorAll(".video-choice").forEach((item) => item.setAttribute("aria-pressed", "false"));
           button.setAttribute("aria-pressed", "true");
