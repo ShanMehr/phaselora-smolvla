@@ -31,6 +31,22 @@ The repository's PhaseLoRA workflow follows these steps:
 
 This is a single-bank PhaseLoRA implementation: the four `B` components share one `A` matrix. The code comments identify multi-bank adapters as a possible future extension.
 
+## PhaseLoRA-SP: combining phase routing with adaptive capacity
+
+[`phaselora_sp/train_phase_lora_sp.py`](phaselora_sp/train_phase_lora_sp.py) is a hybrid experiment that combines the PhaseLoRA adaptation used for SmolVLA's action expert with LoRA-SP's adaptive multi-expert adapters on selected non-action-expert layers.
+
+LoRA-SP (the repository's LoRA-MSP implementation) provides multiple low-rank experts and a learned router that allocates their capacity to inputs. The PhaseLoRA-SP variant keeps PhaseLoRA's `P` and `E` router, action-history features, and weakly supervised phase targets for the action expert. It adds LoRA-MSP adapters to other selected projections, including state and action projection/time-MLP layers, while excluding the action expert and PhaseLoRA router from LoRA-MSP wrapping. The current LoRA-MSP configuration uses rank 16, 16 experts, a target threshold of 0.9, and spectral loss.
+
+Training combines the SmolVLA action loss with PhaseLoRA router supervision and LoRA-MSP spectral, balance, and router `z` losses. This gives the experiment two complementary adaptation mechanisms: phase-conditioned updates where action generation occurs, and input-dependent expert capacity in the additional wrapped layers. Relative to plain PhaseLoRA, the intended improvement is extra adaptive capacity outside the action expert; relative to plain LoRA-SP, it adds explicit phase/interaction conditioning and weakly supervised temporal routing for action generation. These are design goals of the hybrid; the README makes no claim of measured gains without comparative evaluation results.
+
+The hybrid training entry point is:
+
+```bash
+pixi run -e cuda python -m phaselora_sp.train_phase_lora_sp
+```
+
+Its defaults differ from the main PhaseLoRA script (rank 16, learning rate `1e-4`, batch size 3, and up to 12,000 steps). Review the constants in `phaselora_sp/train_phase_lora_sp.py` before starting a run. The LoRA-SP adapter wrapper is loaded from the sibling `LoRA-SP` checkout at the repository root, so that checkout must be present for this hybrid implementation to import.
+
 ## Setup
 
 Install [Pixi](https://pixi.prefix.dev/latest/installation/) and install dependencies from the repository root. The project is primarily configured for Linux with an NVIDIA GPU; the macOS environment is provided for development and may require `--frozen`.
