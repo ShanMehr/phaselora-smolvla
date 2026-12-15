@@ -2,6 +2,8 @@
 
 **Authors:** Ishan Meher, Param Desai, Jet Lin
 
+**Project website:** [shanmehr.github.io/phaselora-smolvla](https://shanmehr.github.io/phaselora-smolvla/)
+
 This repository implements and evaluates PhaseLoRA for the SmolVLA vision-language-action policy on the LIBERO dataset and simulation tasks. The main implementation is in [`phaselora/train_phase_lora.py`](phaselora/train_phase_lora.py); evaluation is in [`phaselora/phase_lora_simul.py`](phaselora/phase_lora_simul.py).
 
 ## What PhaseLoRA is
