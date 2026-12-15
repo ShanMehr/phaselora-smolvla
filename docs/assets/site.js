@@ -30,7 +30,7 @@ async function loadVideos() {
     const count = document.querySelector("#video-count");
     const filter = document.querySelector("#video-filter");
     if (!screen || !list || !count || !Array.isArray(videos)) return;
-    const playable = videos.filter((clip) => clip.src && Number.isInteger(clip.task_id) && Number.isInteger(clip.episode));
+    const playable = videos.filter((clip) => Array.isArray(clip.sources) && clip.sources.length && Number.isInteger(clip.task_id) && Number.isInteger(clip.episode));
     count.textContent = `${playable.length} clips · ${new Set(playable.map((clip) => clip.task_id)).size} tasks`;
     if (!playable.length) {
       count.textContent = "No video files found in this build.";
@@ -51,7 +51,7 @@ async function loadVideos() {
       caption.replaceChildren(document.createTextNode("This clip could not be loaded. The file may not be published yet, or the server may be returning an error instead of an MP4. "));
       if (activeClip) {
         const direct = document.createElement("a");
-        direct.href = new URL(activeClip.src, document.baseURI).href;
+        direct.href = new URL(activeClip.sources[0].src, document.baseURI).href;
         direct.textContent = "Open or download the clip";
         direct.className = "inline-link";
         caption.append(direct);
@@ -75,10 +75,13 @@ async function loadVideos() {
         button.append(title, badge);
         button.addEventListener("click", () => {
           activeClip = clip;
-          const source = document.createElement("source");
-          source.src = new URL(clip.src, document.baseURI).href;
-          source.type = "video/mp4";
-          player.replaceChildren(source);
+          const sources = clip.sources.map((item) => {
+            const source = document.createElement("source");
+            source.src = new URL(item.src, document.baseURI).href;
+            source.type = item.type;
+            return source;
+          });
+          player.replaceChildren(...sources);
           player.load();
           caption.textContent = `${title.textContent} · Seed ${clip.seed ?? "—"} · ${clip.success ? "Successful episode" : "Unsuccessful episode"}`;
           list.querySelectorAll(".video-choice").forEach((item) => item.setAttribute("aria-pressed", "false"));

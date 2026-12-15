@@ -3,6 +3,7 @@
 import json
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 
@@ -64,9 +65,27 @@ def main():
         destination = site_videos / relative_video
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source_video, destination)
+        # Firefox builds without an H.264 system decoder cannot play the source
+        # MP4. Publish a WebM alternative so the browser can select a supported
+        # codec, while retaining the original MP4 for Safari and other clients.
+        webm_destination = destination.with_suffix(".webm")
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", str(source_video), "-an",
+                "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8",
+                "-crf", "32", "-b:v", "0",
+                str(webm_destination),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         videos.append(
             {
-                "src": f"./videos/{relative_video.as_posix()}",
+                "sources": [
+                    {"src": f"./videos/{relative_video.with_suffix('.webm').as_posix()}", "type": "video/webm"},
+                    {"src": f"./videos/{relative_video.as_posix()}", "type": "video/mp4"},
+                ],
                 "title": f"Task {task_id} · Episode {episode}",
                 "task_id": task_id,
                 "episode": episode,
