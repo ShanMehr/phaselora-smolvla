@@ -1,165 +1,87 @@
-# PEFT Evaluation
+# PhaseLoRA for SmolVLA
 
 **Authors:** Ishan Meher, Param Desai, Jet Lin
 
-# Instructions Please Install the pixi conda package manager
+This repository implements and evaluates PhaseLoRA for the SmolVLA vision-language-action policy on the LIBERO dataset and simulation tasks. The main implementation is in [`phaselora/train_phase_lora.py`](phaselora/train_phase_lora.py); evaluation is in [`phaselora/phase_lora_simul.py`](phaselora/phase_lora_simul.py).
 
-**Link: [Pixi Documentation](https://pixi.prefix.dev/latest/installation/)**
+## What PhaseLoRA is
 
-```bash
-# Install Pixi with the following command (Macos):
-brew install pixi
+LoRA adapts a frozen model using a low-rank update to selected linear layers. PhaseLoRA conditions that update on the control regime, so the effective adapter can vary with task progress and whether the robot is in an interaction-intensive phase.
 
-# Linux Installation:
-curl -fsSL https://pixi.sh/install.sh | sh
+In this implementation, each adapted linear layer has one shared low-rank matrix `A` and four `B` matrices. The router produces two values in `[0, 1]`: `P` for normalized episode progress and `E` for an interaction/effort signal. The update is:
 
+```text
+ΔW(P, E) = (B_base + P·B_p + E·B_e + P·E·B_pe) A
 ```
 
-# Data Result Statistics:
+The pretrained SmolVLA weights are frozen. The adapter matrices and router are trained. Adapter injection targets the action expert's attention projections (`q_proj`, `k_proj`, `v_proj`, `o_proj`) and MLP projections (`gate_proj`, `up_proj`, `down_proj`).
 
-The data that we collected is stored here in the following box storage at
-**[Box Data Results Statistics](https://ucdavis.box.com/s/tm6fb5hv475oy5ixrsveo0g3s1mh2unx)**
+The router combines pooled vision-language prefix embeddings, robot state, and a history of recent actions. A GRU processes temporal action features, including actions, changes, jerk, and gripper activity, and two sigmoid heads predict `P` and `E`. At inference, it maintains recent executed-action history and resets that history between episodes. Routing values are broadcast to the adapted layers without changing the transformer forward implementation.
 
-# Initialize Project Dependencies in Root Directory
+## Implementation steps
 
-pixi install in the root directory of the project.
+The repository's PhaseLoRA workflow follows these steps:
+
+1. **Load the pretrained policy and dataset.** Training uses `HuggingFaceVLA/smolvla_libero` with `lerobot/libero`, and uses the dataset's normalization statistics in the policy processors.
+2. **Inject routed adapters.** The target action-expert linear layers are wrapped with the four-component PhaseLoRA update. Base model weights are frozen; adapter weights are initialized with zero `B` matrices. Adapter weights use float32 to avoid optimizer underflow with lower-precision base weights.
+3. **Attach the router.** The router consumes pooled prefix embeddings, proprioceptive state, and temporally encoded recent actions. The action-history length and action-chunk prefix are controlled by `PhaseLoRAConfig`.
+4. **Create weak router targets from demonstrations.** `P` is the frame index divided by the episode's final frame index. `E` is positive around a gripper transition or when the local mean arm-action magnitude falls below the fine-motion threshold. These are heuristic labels derived from the action data, not manually annotated phase labels.
+5. **Train jointly.** The policy action loss is combined with weighted router supervision losses. The script supports validation, action metrics, periodic checkpoints, and resuming training from a checkpoint.
+6. **Evaluate closed loop.** The simulation script restores the base model, PhaseLoRA adapters, router, and saved processors, then runs LIBERO episodes and records outcomes. The default evaluation task is `libero_spatial`.
+
+This is a single-bank PhaseLoRA implementation: the four `B` components share one `A` matrix. The code comments identify multi-bank adapters as a possible future extension.
+
+## Setup
+
+Install [Pixi](https://pixi.prefix.dev/latest/installation/) and install dependencies from the repository root. The project is primarily configured for Linux with an NVIDIA GPU; the macOS environment is provided for development and may require `--frozen`.
 
 ```bash
-# Pixi targets your system architecture (Macos, Linux, Linux - NVIDIA)
-pixi install
-
-# Nvidia setup
+# Linux/NVIDIA
 pixi install -e cuda
 
-# Macos M-Series
-# NOTE macos requires the frozen to avoid lockfile re-resolution
-# The code primarily runs in a linux environment with NVIDAI CUDA-based gpu
+# macOS Apple Silicon
 pixi install -e macos --frozen
 ```
 
-## Test that the project has been correctly initialized
+The default environment can also be installed with `pixi install`. `environment.yml` and `nvidia-environment.yml` are exported Conda environment files; Pixi is the intended environment manager.
 
-pixi install in the root directory of the project.
+## Train PhaseLoRA
 
-For Nvidia based systems, you can run the following command to test that the project has been correctly initialized:
-
-
-# Alternatively, use the mamba environment provided at:
-```bash
-environment.yml
-
-NOTE:
-the project was intended to be compiled with pixi package manager
-```
-
-# Programs to be ran:
-
-### Training Programs
+From the repository root, run:
 
 ```bash
-# LoRA
-pixi run train_lora
-
-# Phase LoRA
-pixi run train_phase_lora
-
-# QLoRA
-pixi run train_qlora
-
-# LoRA-SP
-pixi run train_lorasp
+pixi run -e cuda train_phase_lora
 ```
 
-### Simulation Programs
+On macOS, use:
 
 ```bash
-# LoRA closed-loop evaluation
-pixi run lora_simul
-
-# LoRA simulation (Pixi)
-pixi run lora_simul_pixi
-
-# Phase LoRA simulation
-pixi run phase_lora_simul
-
-# QLoRA simulation (Pixi)
-pixi run qlora_simul_pixi
+pixi run -e macos --frozen train_phase_lora
 ```
 
-## Testing Instructions
+The training entry point and default settings are in `phaselora/train_phase_lora.py`. Current defaults include rank 16, learning rate `1e-4`, batch size 10, gradient accumulation over 4 steps, and a 6,000-step training run. Checkpoints are written under `outputs/smolvla_phase_lora_16_libero/`, including periodic, best, and final checkpoints. Adjust the constants and `PhaseLoRAConfig` in that file for a different run.
+
+The training script handles `SIGTERM`, `SIGINT`, and `SIGUSR1` by requesting a checkpoint after the current step, which is useful for scheduled HPC jobs.
+
+## Evaluate a checkpoint
+
+Pass a saved checkpoint directory to the simulation entry point:
 
 ```bash
-# Pixi targets your system architecture (Macos, Linux, Linux - NVIDIA)
-
-# Test SmolVLA
-pixi run -e {macos,cuda} test-smolvla
-
-# Test Tensor Batching
-pixi run -e {macos,cuda} test-tensor-batching
-
-# Test Mock Action SmolVLA
-pixi run -e {macos,cuda} test-mock-action-smolvla
+pixi run -e cuda phase_lora_simul -- \
+  --checkpoint outputs/smolvla_phase_lora_16_libero/checkpoint_best \
+  --task libero_spatial \
+  --episodes 10
 ```
 
-# Macos Instructions:
-Note: You may need to run with the ```--frozen``` flag
-This is because the pixi.toml and most of the configuration was generated for a nvidia based system with cuda.
-Commands to be run are stored in the ```pixi.toml``` under
+The evaluator also accepts a `step_*` checkpoint directory or the `phase_lora.pt` file. Useful options include `--task-ids all` (or comma-separated IDs 0–9), `--start-seed`, `--device auto|cuda|mps|cpu`, and `--output-dir`. `--n-action-steps` optionally overrides the replanning horizon saved in the checkpoint. Run `--help` for the complete argument list.
 
-```
-## LOOK HERE TO SEE WHAT COMMANDS TO RUN
-[tasks]
-````
+## Checkpoints and results
 
-Example:
+PhaseLoRA checkpoints store the adapter and router weights, PhaseLoRA configuration, base model ID, policy configuration, preprocessing and postprocessing pipelines, and (when saved for resuming) training state. Keep the complete checkpoint directory together when moving it for evaluation.
 
-```
-pixi run -e macos --frozen install
+Collected result statistics are available in [Box](https://ucdavis.box.com/s/tm6fb5hv475oy5ixrsveo0g3s1mh2unx). For transferring files to or from UC Davis Hive with `rclone`, see the [HPC data transfer guide](https://docs.hpc.ucdavis.edu/data-transfer/).
 
-# Sample Command
-pixi run -e macos --frozen lint
-```
+## Reference
 
-For other systems
-
-```bash
-# Pixi targets your system architecture (Macos, Linux, Linux - NVIDIA)
-
-# Test SmolVLA
-pixi run test-smolvla
-
-# Test Tensor Batching
-pixi run test-tensor-batching
-
-# Test Mock Action SmolVLA
-pixi run test-mock-action-smolvla
-```
-
-
-## Generate Environment from Pixi
-```bash
-# Environment for cuda based systems (nvidia gpu with nvcc)
-pixi workspace export conda-environment -e cuda > nvidia-environment.yml
-
-# Macos
-pixi workspace export conda-environment -e macos > environment.yml
-```
-
-## How to Synchronize Hive with External Storage(Box or SFTP):
-
-Follow the tutorial at this link
-**Link: [Data Transfer](https://docs.hpc.ucdavis.edu/data-transfer/)**
-
-```bash
-# Load rclone before usage
-module load rclone
-
-# Upload a file:
-rclone copy ./localfile.txt mybox:/BackupFolder
-
-#Download a file:
-rclone copy mybox:/BackupFolder/file.txt ./localdir
-
-# Sync a folder (mirror changes):
-rclone sync ./localdir mybox:/RemoteDir --progress
-```
+This implementation is adapted from [PhaseLoRA](https://github.com/Grinffin/PhaseLoRA), *Control-Regime-Conditioned Low-Rank Adaptation for Continuous-Action Vision-Language-Action Policies*.
