@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101d22">
+    <meta name="description" content="PhaseLoRA for SmolVLA: method, implementation, and LIBERO Spatial evaluation results.">
+    <title>PhaseLoRA · Adaptive control for SmolVLA</title>
+    <link rel="stylesheet" href="./assets/site.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="wordmark" href="#top"><span class="mark">P</span> PHASELORA <span class="muted">/ SMOLVLA</span></a>
+      <nav aria-label="Main navigation">
+        <a href="#method">Method</a><a href="#results">Results</a><a href="#reel">Demo reel</a><a href="#implementation">Implementation</a>
+      </nav>
+      <a class="repo-link" href="https://github.com/ShanMehr/phaselora-smolvla">Repository <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <main id="top">
+      <section class="hero section-wrap">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="pulse"></span> RESEARCH NOTE · LIBERO SPATIAL</p>
+          <h1>A robot’s next move<br>depends on <em>where it is</em><br>in the task.</h1>
+          <p class="lede">PhaseLoRA makes a vision-language-action policy’s low-rank update change with the control regime. This project adapts the method to SmolVLA and evaluates it in LIBERO.</p>
+          <div class="hero-actions"><a class="button button-light" href="#results">Explore the results <span>↓</span></a><a class="text-link" href="https://arxiv.org/abs/2608.15285">Read the PhaseLoRA paper ↗</a></div>
+          <div class="hero-meta"><span>PRETRAINED POLICY <b>SmolVLA</b></span><span>BENCHMARK <b>LIBERO Spatial</b></span><span>ADAPTER <b>Rank 16</b></span></div>
+        </div>
+        <div class="hero-visual" aria-label="Diagram of task context flowing through a phase router into adaptive low-rank action updates">
+          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+          <div class="visual-tag tag-context">OBSERVATION + ACTION HISTORY</div>
+          <div class="visual-core"><span class="core-cross">✳</span><b>PHASE<br>ROUTER</b><small>GRU · 128</small></div>
+          <div class="route route-p"><span>P</span><i></i></div><div class="route route-e"><span>E</span><i></i></div>
+          <div class="adapter-card"><small>CONDITIONED UPDATE</small><strong>ΔW(P, E)</strong><div class="mini-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+          <div class="visual-tag tag-output">ACTION CHUNK <span>→</span> ROBOT</div>
+          <span class="visual-index">FIG 01 — ADAPTIVE CONTROL</span>
+        </div>
+      </section>
+
+      <section class="results-strip section-wrap" aria-label="Headline evaluation results">
+        <div><span class="stat-label">OVERALL SUCCESS</span><strong>63<span>%</span></strong><small>63 of 100 episodes</small></div>
+        <div><span class="stat-label">95% INTERVAL</span><strong>53–72<span>%</span></strong><small>Wilson confidence interval</small></div>
+        <div><span class="stat-label">TASKS EVALUATED</span><strong>10</strong><small>10 episodes per task</small></div>
+        <div class="strip-note"><span class="spark">↗</span><p>One checkpoint.<br><b>Ten spatial tasks.</b></p></div>
+      </section>
+
+      <section class="section-wrap section-block" id="method">
+        <div class="section-heading"><div><p class="eyebrow">01 / THE IDEA</p><h2>One policy.<br><em>Different control modes.</em></h2></div><p class="heading-note">A manipulation rollout moves through broad reaching, contact, grasping, and precise placement. A single static adapter treats every moment the same.</p></div>
+        <div class="method-layout">
+          <div class="equation-card"><span class="card-kicker">PHASELORA UPDATE</span><div class="equation">ΔW<sub>t</sub> = (B<sub>0</sub> + P<sub>t</sub>B<sub>P</sub> + E<sub>t</sub>B<sub>E</sub> + P<sub>t</sub>E<sub>t</sub>B<sub>PE</sub>)A</div><div class="equation-foot"><span><b>P</b> fine-control tendency</span><span><b>E</b> event intensity</span></div></div>
+          <div class="method-copy"><p>The pretrained policy stays frozen. A lightweight router predicts two continuous descriptors from the policy context and recent actions. Those values mix four learned output factors while the right factor <code>A</code> stays shared, keeping the per-query update low rank.</p><p>In this codebase, the router is a one-layer GRU with a 128-wide hidden state. It receives pooled vision-language features, robot state, and encoded action history. The same <code>(P, E)</code> pair is broadcast across adapted action-expert layers for each prediction.</p><a class="inline-link" href="https://arxiv.org/abs/2608.15285">Paper: control-regime-conditioned low-rank adaptation ↗</a></div>
+        </div>
+        <div class="signal-row"><article><span class="signal-icon">P</span><h3>Fine-control tendency</h3><p>The paper defines <code>P</code> as a weak descriptor of fine-grained control, not a symbolic task phase.</p></article><article><span class="signal-icon signal-warm">E</span><h3>Event intensity</h3><p><code>E</code> captures abrupt control changes and event boundaries using weak action-derived supervision.</p></article><article><span class="signal-icon signal-dark">↻</span><h3>Online history</h3><p>At inference, executed actions update a short rolling history; it resets at the start of each episode.</p></article></div>
+        <div class="comparison-grid"><article><span class="card-kicker">PHASELORA · CONTROL</span><h3>When should the update change?</h3><p>Conditions the action-expert low-rank update on predicted control descriptors within a rollout. The layer’s update remains rank-limited by its configured <code>r</code>.</p></article><article><span class="card-kicker">LORA-SP · CAPACITY</span><h3>How much capacity does input need?</h3><p>Select-Prune learns scores over a shared vector bank and activates directions to meet a cumulative energy target. Its paper targets input- and layer-wise rank allocation.</p></article><article><span class="card-kicker">THIS CODE · HYBRID</span><h3>Both, in different modules.</h3><p>PhaseLoRA wraps the SmolVLA action expert. LoRA-MSP wraps selected other projections; the current script configures 16 experts and a 0.9 target threshold. The combination is an experiment, not a demonstrated performance gain.</p></article></div>
+      </section>
+
+      <section class="results-section" id="results"><div class="section-wrap section-block">
+        <div class="section-heading"><div><p class="eyebrow">02 / EVALUATION</p><h2>Spatial tasks,<br><em>measured honestly.</em></h2></div><p class="heading-note">Closed-loop evaluation of the rank-16 PhaseLoRA checkpoint on LIBERO Spatial. Each task ran for 10 episodes; success is reported from the evaluation JSON.</p></div>
+        <div class="chart-card"><div class="chart-head"><div><span class="card-kicker">SUCCESS RATE BY TASK</span><h3>LIBERO Spatial · 100 episodes</h3></div><div class="chart-legend"><i></i> Success <span class="legend-ci">— 95% Wilson interval</span></div></div><img class="chart-img" src="./assets/task-success.svg" alt="Bar chart of success rates across LIBERO Spatial tasks 0 to 9; overall success was 63 percent."><div id="task-summary" class="task-grid" aria-live="polite"></div><p class="chart-caption">The overall estimate is 63/100 (63.0%), with a 95% Wilson interval of 53.2–71.8%. Per-task uncertainty is substantial at n=10. Results describe this run and are not a controlled comparison against the papers’ baselines.</p></div>
+      </div></section>
+
+      <section class="section-wrap section-block" id="reel">
+        <div class="section-heading"><div><p class="eyebrow">03 / ROBOT IN MOTION</p><h2>Demonstrations<br><em>from the simulator.</em></h2></div><p class="heading-note">A look at the policy in closed loop. Video clips listed by the evaluation output will appear here once the source media is included in the repository.</p></div>
+        <div class="reel-shell"><div class="reel-screen"><div class="screen-grid"></div><div class="reel-placeholder"><span class="play-mark">▶</span><span class="card-kicker">LIBERO SPATIAL · SIMULATED ROLLOUTS</span><h3>Demo clips are not in this checkout yet.</h3><p><code>video_outputs/videos.zip</code> is an empty 22-byte archive. The evaluation JSON references clips under ignored <code>eval_logs/</code>, but those files aren’t present here.</p></div><div class="screen-footer"><span>POLICY OUTPUT</span><span>RGB · CLOSED LOOP</span><span>PHASELORA / R16</span></div></div><aside class="reel-aside"><span class="card-kicker">MEDIA STATUS</span><strong>0 <small>clips available</small></strong><p>The site is ready for the evaluation videos. Add MP4s to <code>docs/videos/</code> and list them in <code>docs/data/videos.json</code>.</p><a class="inline-link" href="https://github.com/ShanMehr/phaselora-smolvla/tree/main/video_outputs">View video_outputs ↗</a></aside></div>
+      </section>
+
+      <section class="implementation-section" id="implementation"><div class="section-wrap section-block">
+        <div class="section-heading"><div><p class="eyebrow">04 / IN THIS REPOSITORY</p><h2>From paper<br><em>to implementation.</em></h2></div><p class="heading-note">The implementation follows the paper’s conditioned adapter structure and adds dataset-specific weak labels for the SmolVLA training pipeline.</p></div>
+        <div class="steps"><article><span>01</span><h3>Freeze & inject</h3><p>Load pretrained SmolVLA. Freeze its weights and wrap action-expert attention and MLP projections with rank-16 adapters.</p></article><article><span>02</span><h3>Build the router</h3><p>Pool prefix embeddings, combine robot state and temporal action features, then predict <code>P</code> and <code>E</code> with GRU heads.</p></article><article><span>03</span><h3>Weakly supervise</h3><p><code>P</code> uses normalized frame position in this implementation. <code>E</code> flags local gripper changes or low arm-action magnitude.</p></article><article><span>04</span><h3>Train & roll out</h3><p>Jointly optimize action prediction and router losses; evaluate closed loop in LIBERO with saved adapters and processors.</p></article></div>
+        <div class="implementation-note"><b>Implementation detail</b><p>The project’s weak-label recipe is a practical proxy and differs from the paper’s described per-trajectory normalized motion/jerk targets. Read the <a href="https://github.com/ShanMehr/phaselora-smolvla/blob/main/phaselora/train_phase_lora.py">training script</a> alongside the paper when interpreting the descriptors.</p></div>
+        <div class="hybrid-card"><div><span class="card-kicker">ALSO IN THIS REPOSITORY</span><h3>PhaseLoRA-SP: a hybrid with a different allocation axis</h3><p>The implementation combines within-trajectory phase conditioning for action generation with expert-based adaptive capacity in selected non-action-expert layers. It adds spectral, balance, and router z-loss terms during training. Whether those additions improve success requires a controlled comparison.</p></div><a href="https://arxiv.org/abs/2603.07404">LoRA-SP paper ↗</a></div>
+      </div></section>
+    </main>
+    <footer class="footer"><div class="section-wrap"><span>PHASELORA × SMOLVLA</span><span>Research implementation · LIBERO Spatial</span><a href="https://github.com/ShanMehr/phaselora-smolvla">Source on GitHub ↗</a></div></footer>
+    <script src="./assets/site.js" defer></script>
+  </body>
+</html>

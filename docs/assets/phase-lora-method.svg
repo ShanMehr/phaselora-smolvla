@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
+  <title id="title">PhaseLoRA routing and conditioned adapter update</title>
+  <desc id="desc">Policy context and recent actions enter a GRU router. The router predicts fine-control tendency P and event intensity E. These values condition the four-factor low-rank update in the action expert.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#54766c"/></marker>
+    <style>
+      text{font-family:Arial,sans-serif;fill:#20342f}.label{font-size:15px;font-weight:700}.small{font-size:12px;fill:#667a73}.math{font-family:Georgia,serif;font-size:19px}.tag{font-size:11px;font-weight:700;letter-spacing:1.2px;fill:#617871}
+    </style>
+  </defs>
+  <rect width="1200" height="360" rx="18" fill="#f4f5ef"/>
+  <rect x="32" y="85" width="220" height="175" rx="14" fill="#ffffff" stroke="#d9e3da" stroke-width="2"/>
+  <text x="54" y="117" class="tag">POLICY CONTEXT</text>
+  <circle cx="75" cy="158" r="15" fill="#dcebe2"/><path d="M68 158h14M75 151v14" stroke="#47766a" stroke-width="2"/>
+  <text x="101" y="163" class="label">Vision + language</text>
+  <circle cx="75" cy="199" r="15" fill="#e8eedf"/><path d="M67 202q8-15 16 0M70 195h10" fill="none" stroke="#728c59" stroke-width="2"/>
+  <text x="101" y="204" class="label">Robot state</text>
+  <circle cx="75" cy="239" r="15" fill="#f6e7dc"/><path d="M68 239h14m-5-5 5 5-5 5" fill="none" stroke="#bd7755" stroke-width="2"/>
+  <text x="101" y="244" class="label">Recent actions</text>
+  <path d="M252 172H330" stroke="#54766c" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <rect x="344" y="105" width="194" height="136" rx="68" fill="#17272b"/>
+  <text x="441" y="149" text-anchor="middle" class="tag" fill="#a9c2b3">ROUTER</text>
+  <text x="441" y="180" text-anchor="middle" font-size="22" font-weight="700" fill="#ffffff">GRU · 128</text>
+  <text x="441" y="207" text-anchor="middle" font-size="12" fill="#a9c2b3">two sigmoid heads</text>
+  <path d="M538 146H630" stroke="#54766c" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <path d="M538 199H630" stroke="#54766c" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <rect x="644" y="119" width="64" height="48" rx="24" fill="#c9ec9c"/><text x="676" y="150" text-anchor="middle" font-size="22" font-weight="700">P</text>
+  <rect x="644" y="178" width="64" height="48" rx="24" fill="#f1c2a8"/><text x="676" y="209" text-anchor="middle" font-size="22" font-weight="700">E</text>
+  <text x="727" y="147" class="small">fine-control tendency</text><text x="727" y="206" class="small">event intensity</text>
+  <path d="M844 172H905" stroke="#54766c" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <rect x="918" y="80" width="250" height="184" rx="14" fill="#ffffff" stroke="#d9e3da" stroke-width="2"/>
+  <text x="943" y="113" class="tag">ACTION EXPERT LAYER</text>
+  <text x="943" y="157" class="math">ΔW<tspan baseline-shift="sub" font-size="13">t</tspan> = (B₀ + P B<tspan baseline-shift="sub" font-size="13">P</tspan></text>
+  <text x="977" y="187" class="math">+ E B<tspan baseline-shift="sub" font-size="13">E</tspan> + PE B<tspan baseline-shift="sub" font-size="13">PE</tspan>) A</text>
+  <text x="943" y="231" class="small">shared A · descriptor-conditioned B</text>
+  <text x="32" y="321" class="small">One shared (P, E) pair conditions the action-expert adapter at each policy query. Base policy weights stay frozen.</text>
+</svg>

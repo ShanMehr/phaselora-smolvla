@@ -8,13 +8,15 @@ This repository implements and evaluates PhaseLoRA for the SmolVLA vision-langua
 
 LoRA adapts a frozen model using a low-rank update to selected linear layers. PhaseLoRA conditions that update on the control regime, so the effective adapter can vary with task progress and whether the robot is in an interaction-intensive phase.
 
-In this implementation, each adapted linear layer has one shared low-rank matrix `A` and four `B` matrices. The router produces two values in `[0, 1]`: `P` for normalized episode progress and `E` for an interaction/effort signal. The update is:
+Each adapted layer has one shared low-rank matrix `A` and four `B` matrices. The router produces two values in `[0, 1]`, `P` and `E`, which condition the update:
 
 ```text
 ΔW(P, E) = (B_base + P·B_p + E·B_e + P·E·B_pe) A
 ```
 
 The pretrained SmolVLA weights are frozen. The adapter matrices and router are trained. Adapter injection targets the action expert's attention projections (`q_proj`, `k_proj`, `v_proj`, `o_proj`) and MLP projections (`gate_proj`, `up_proj`, `down_proj`).
+
+The paper describes `P` as fine-control tendency and `E` as event/boundary intensity. In this repository's weak-supervision implementation, the target for `P` is normalized frame position within an episode; the target for `E` is based on a nearby gripper transition or low arm-action magnitude. These are heuristic proxies, rather than manually annotated phase labels, and the `P` proxy differs from the paper's described motion-derived target.
 
 The router combines pooled vision-language prefix embeddings, robot state, and a history of recent actions. A GRU processes temporal action features, including actions, changes, jerk, and gripper activity, and two sigmoid heads predict `P` and `E`. At inference, it maintains recent executed-action history and resets that history between episodes. Routing values are broadcast to the adapted layers without changing the transformer forward implementation.
 
@@ -98,6 +100,26 @@ PhaseLoRA checkpoints store the adapter and router weights, PhaseLoRA configurat
 
 Collected result statistics are available in [Box](https://ucdavis.box.com/s/tm6fb5hv475oy5ixrsveo0g3s1mh2unx). For transferring files to or from UC Davis Hive with `rclone`, see the [HPC data transfer guide](https://docs.hpc.ucdavis.edu/data-transfer/).
 
+### LIBERO Spatial evaluation snapshot
+
+The checked-in evaluation summary reports 63 successes in 100 episodes (63.0%); its 95% Wilson interval is 53.2–71.8%. Each of the ten tasks was evaluated for ten episodes, so per-task estimates have wide uncertainty. These results describe this run and are not a controlled comparison against paper baselines.
+
+![PhaseLoRA router and control-conditioned low-rank update](docs/assets/phase-lora-method.svg)
+
+![LIBERO Spatial PhaseLoRA success rates by task, with 95% confidence intervals](docs/assets/task-success.svg)
+
+The generated chart data comes from [`video_outputs/eval_info_lora16_spatial.json`](video_outputs/eval_info_lora16_spatial.json). Regenerate the chart and the website's metrics data after updating the evaluation JSON with:
+
+```bash
+python scripts/build_site_assets.py
+```
+
+### Videos and GitHub Pages
+
+The gallery is in [the project site](https://shanmehr.github.io/phaselora-smolvla/). A GitHub Actions workflow publishes `docs/` to GitHub Pages on pushes to `main` and on manual runs; set the repository's Pages build source to **GitHub Actions** in Settings if it is not already configured.
+
+At present, `video_outputs/videos.zip` is an empty 22-byte ZIP archive. The evaluation JSON lists paths under `eval_logs/`, but those MP4 files are not present in this checkout (and `eval_logs/` is git-ignored), so there are no clips to embed in the README or publish yet. To add the clips later, put the MP4 files in `docs/videos/` and add entries to `docs/data/videos.json` with `src`, `title`, `task_id`, `episode`, and `success` fields; the site will render them in the demo reel.
+
 ## Reference
 
-This implementation is adapted from [PhaseLoRA](https://github.com/Grinffin/PhaseLoRA), *Control-Regime-Conditioned Low-Rank Adaptation for Continuous-Action Vision-Language-Action Policies*.
+This implementation is adapted from [PhaseLoRA](https://github.com/Grinffin/PhaseLoRA), *Control-Regime-Conditioned Low-Rank Adaptation for Continuous-Action Vision-Language-Action Policies*. LoRA-SP background: [Adaptive Capacity Allocation for Vision Language Action Fine-tuning](https://arxiv.org/abs/2603.07404).
